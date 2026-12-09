@@ -1,12 +1,156 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
+const { SITE_URL, I18N, SEO_PAGES, getAlternatesForKey } = require('./seo-config');
 
 const app = express();
 const PORT = process.env.PORT || 3080;
 
+app.disable('x-powered-by');
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Dynamic multilingual sitemap.xml with hreflang alternates (registered before static)
+app.get('/sitemap.xml', (_req, res) => {
+  const lastmod = '2026-12-09';
+  const urls = SEO_PAGES.map((p) => {
+    const loc = `${SITE_URL}${p.path === '/' ? '/' : p.path}`;
+    const alt = getAlternatesForKey(p.key);
+    const priority = p.key === 'home' ? '1.0' : '0.9';
+    return [
+      '  <url>',
+      `    <loc>${loc}</loc>`,
+      `    <lastmod>${lastmod}</lastmod>`,
+      '    <changefreq>weekly</changefreq>',
+      `    <priority>${priority}</priority>`,
+      `    <xhtml:link rel="alternate" hreflang="pt-BR" href="${SITE_URL}${alt.pt || '/'}" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${SITE_URL}${alt.en || '/en'}" />`,
+      `    <xhtml:link rel="alternate" hreflang="es" href="${SITE_URL}${alt.es || '/es'}" />`,
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_URL}${alt.pt || '/'}" />`,
+      '  </url>'
+    ].join('\n');
+  }).join('\n');
+
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
+      `${urls}\n</urlset>\n`
+  );
+});
+
+// Static assets with smart caching for Core Web Vitals (index: false so SSR handles '/')
+app.use(
+  express.static(path.join(__dirname, 'public'), {
+    index: false,
+    setHeaders(res, filePath) {
+      if (/\.(?:css|js|svg|png|jpg|webp|ico)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+      } else {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  })
+);
+
+const TEMPLATE_PATH = path.join(__dirname, 'public', 'index.html');
+const HTML_TEMPLATE = fs.readFileSync(TEMPLATE_PATH, 'utf8');
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderSeoPage(page) {
+  const t = I18N[page.lang] || I18N.pt;
+  const alternates = getAlternatesForKey(page.key);
+  const canonicalUrl = `${SITE_URL}${page.path === '/' ? '/' : page.path}`;
+
+  const hreflangLinks = [
+    `<link rel="alternate" hreflang="pt-BR" href="${SITE_URL}${alternates.pt || '/'}" />`,
+    `<link rel="alternate" hreflang="en" href="${SITE_URL}${alternates.en || '/en'}" />`,
+    `<link rel="alternate" hreflang="es" href="${SITE_URL}${alternates.es || '/es'}" />`,
+    `<link rel="alternate" hreflang="x-default" href="${SITE_URL}${alternates.pt || '/'}" />`
+  ].join('\n  ');
+
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebApplication',
+        name: 'Klipa',
+        url: canonicalUrl,
+        description: page.description,
+        applicationCategory: 'MultimediaApplication',
+        operatingSystem: 'All',
+        inLanguage: t.htmlLang,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: page.lang === 'pt' ? 'BRL' : 'USD'
+        }
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: t.faqs.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.a
+          }
+        }))
+      }
+    ]
+  });
+
+  const bootScript = `<script>window.__KLIPA_PAGE__=${JSON.stringify({
+    lang: page.lang,
+    key: page.key,
+    alternates,
+    i18n: t
+  })};</script>`;
+
+  return HTML_TEMPLATE
+    .replace(/<html lang="[^"]*">/, `<html lang="${t.htmlLang}">`)
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(page.title)}</title>`)
+    .replace(
+      /<meta name="description" content="[^"]*" \/>/,
+      `<meta name="description" content="${escapeHtml(page.description)}" />`
+    )
+    .replace(
+      /<link rel="canonical" href="[^"]*" \/>/,
+      `<link rel="canonical" href="${canonicalUrl}" />\n  ${hreflangLinks}`
+    )
+    .replace(/<meta property="og:locale" content="[^"]*" \/>/, `<meta property="og:locale" content="${t.ogLocale}" />`)
+    .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${escapeHtml(page.title)}" />`)
+    .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${escapeHtml(page.description)}" />`)
+    .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${canonicalUrl}" />`)
+    .replace(/<meta name="twitter:title" content="[^"]*" \/>/, `<meta name="twitter:title" content="${escapeHtml(page.title)}" />`)
+    .replace(/<meta name="twitter:description" content="[^"]*" \/>/, `<meta name="twitter:description" content="${escapeHtml(page.description)}" />`)
+    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${jsonLd}</script>`)
+    .replace(/<h1 class="hero-title">[\s\S]*?<\/h1>/, `<h1 class="hero-title">${escapeHtml(page.h1)}</h1>`)
+    .replace(/<p class="hero-subtitle">[\s\S]*?<\/p>/, `<p class="hero-subtitle">${escapeHtml(page.subtitle)}</p>`)
+    .replace('<!-- KLIPA_BOOT -->', bootScript);
+}
+
+// Register all 15 SEO pages (PT, EN, ES × Home + 4 platforms)
+for (const page of SEO_PAGES) {
+  app.get(page.path, (_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(renderSeoPage(page));
+  });
+}
+
+// Short friendly redirects
+app.get('/youtube', (_req, res) => res.redirect(301, '/baixar-video-youtube'));
+app.get('/tiktok', (_req, res) => res.redirect(301, '/baixar-video-tiktok'));
+app.get('/instagram', (_req, res) => res.redirect(301, '/baixar-reels-instagram'));
+app.get('/x', (_req, res) => res.redirect(301, '/baixar-video-x'));
 
 // Supported platforms detection
 const PLATFORMS = [

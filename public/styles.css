@@ -199,6 +199,60 @@ button, input {
   color: var(--color-text-primary);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
+  gap: 2px;
+}
+
+.lang-link {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lang-link:hover {
+  color: var(--color-text-primary);
+}
+
+.lang-link.is-active {
+  background-color: var(--color-bg-inverse);
+  color: var(--color-text-on-inverse);
+}
+
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.share-btn:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-bg-subtle);
+}
+
 /* --- Ad Slots (Monetização sem CLS e transparente) --- */
 .ad-section {
   padding: 16px 0 0;
@@ -731,10 +785,16 @@ button, input {
 }
 
 .platform-tile {
+  display: block;
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   padding: 22px 20px;
+  transition: border-color 0.15s ease;
+}
+
+.platform-tile:hover {
+  border-color: var(--color-accent-solid);
 }
 
 .platform-icon {
@@ -1087,6 +1147,9 @@ button, input {
 
 @media (max-width: 680px) {
   .main-nav {
+    display: none;
+  }
+  .share-btn span {
     display: none;
   }
   .input-form {
