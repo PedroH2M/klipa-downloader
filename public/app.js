@@ -18,8 +18,6 @@
   const prepTitle = document.getElementById('prepTitle');
   const prepSub = document.getElementById('prepSub');
   const progressFill = document.getElementById('progressFill');
-  const engineDot = document.getElementById('engineDot');
-  const engineText = document.getElementById('engineText');
   const segmentedBtns = document.querySelectorAll('.segmented-btn');
   const exampleChips = document.querySelectorAll('.example-chip');
 
@@ -33,23 +31,6 @@
     { name: 'TikTok detectado', re: /tiktok\.com/i },
     { name: 'Instagram detectado', re: /instagram\.com/i }
   ];
-
-  // Check backend engine status
-  async function loadEngineStatus() {
-    try {
-      const res = await fetch('/api/status');
-      const data = await res.json();
-      if (data.engine === 'yt-dlp') {
-        engineDot.classList.remove('is-demo');
-        engineText.textContent = 'Motor yt-dlp ativo';
-      } else {
-        engineDot.classList.add('is-demo');
-        engineText.textContent = 'Modo demonstração';
-      }
-    } catch (_err) {
-      engineText.textContent = 'Servidor offline';
-    }
-  }
 
   function updateDetectedPlatform(value) {
     const trimmed = (value || '').trim();
@@ -324,5 +305,4 @@
   if (cookieReject) cookieReject.addEventListener('click', () => saveCookieConsent('essential'));
 
   initCookieConsent();
-  loadEngineStatus();
 })();
