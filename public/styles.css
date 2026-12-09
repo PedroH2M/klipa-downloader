@@ -998,7 +998,11 @@ button, input {
 .anchor-ad-inner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
+  width: 100%;
+  max-width: 728px;
+  min-height: 50px;
   font-size: 0.84rem;
   color: var(--color-text-secondary);
 }

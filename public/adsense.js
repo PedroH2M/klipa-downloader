@@ -8,7 +8,7 @@
    ========================================================================== */
 
 (() => {
-  const ADSENSE_CLIENT = 'ca-pub-SEU_PUBLISHER_ID';
+  const ADSENSE_CLIENT = 'ca-pub-2924090538370154';
   const isConfigured =
     ADSENSE_CLIENT.startsWith('ca-pub-') &&
     !ADSENSE_CLIENT.includes('SEU_PUBLISHER_ID');
