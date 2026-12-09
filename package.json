@@ -1,0 +1,13 @@
+{
+  "name": "klipa-downloader",
+  "version": "1.0.0",
+  "description": "Klipa — Baixador de áudio e vídeo para YouTube, X, TikTok e Instagram com identidade visual 60-30-10 e estrutura pronta para monetização com anúncios.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

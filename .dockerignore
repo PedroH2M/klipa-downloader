@@ -1,0 +1,6 @@
+node_modules
+.git
+.env
+*.log
+ADSENSE_SETUP.md
+README.md

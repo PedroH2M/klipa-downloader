@@ -1,0 +1,305 @@
+const express = require('express');
+const path = require('path');
+const { spawn, execFile } = require('child_process');
+
+const app = express();
+const PORT = process.env.PORT || 3080;
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Supported platforms detection
+const PLATFORMS = [
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    patterns: [
+      /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)[\w-]+/i
+    ]
+  },
+  {
+    id: 'x',
+    name: 'X (Twitter)',
+    patterns: [
+      /(?:https?:\/\/)?(?:www\.|mobile\.)?(?:twitter\.com|x\.com)\/[\w]+\/status\/\d+/i
+    ]
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    patterns: [
+      /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|m\.)?tiktok\.com\/.+/i
+    ]
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    patterns: [
+      /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:reel|p|tv|stories)\/[\w-]+/i
+    ]
+  }
+];
+
+function detectPlatform(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  for (const platform of PLATFORMS) {
+    if (platform.patterns.some((re) => re.test(trimmed))) {
+      return platform;
+    }
+  }
+  return null;
+}
+
+// Check if yt-dlp is installed on the host
+let ytDlpAvailable = false;
+function checkYtDlp() {
+  return new Promise((resolve) => {
+    execFile('yt-dlp', ['--version'], { timeout: 3000 }, (err, stdout) => {
+      ytDlpAvailable = !err && Boolean(stdout && stdout.trim());
+      resolve(ytDlpAvailable);
+    });
+  });
+}
+
+// Build demo metadata when yt-dlp is not installed locally
+function buildDemoResponse(url, platform) {
+  const demoCatalog = {
+    youtube: {
+      title: 'Como criar uma identidade visual memorável com a regra 60-30-10',
+      author: 'Studio Design BR',
+      duration: '12:48',
+      views: '148 mil visualizações',
+      thumbnail: '/assets/thumb-youtube.svg'
+    },
+    x: {
+      title: 'Bastidores do lançamento: animação de interface em 60fps',
+      author: '@designbrasil',
+      duration: '00:46',
+      views: '32,4 mil visualizações',
+      thumbnail: '/assets/thumb-x.svg'
+    },
+    tiktok: {
+      title: 'Dica rápida de edição de vídeo e áudio limpo no celular #criadores',
+      author: '@criador.pro',
+      duration: '00:58',
+      views: '890 mil visualizações',
+      thumbnail: '/assets/thumb-tiktok.svg'
+    },
+    instagram: {
+      title: 'Reels: Tour pelo estúdio minimalista e setup de gravação',
+      author: '@estudioklipa',
+      duration: '00:34',
+      views: '54 mil reproduções',
+      thumbnail: '/assets/thumb-instagram.svg'
+    }
+  };
+
+  const sample = demoCatalog[platform.id] || demoCatalog.youtube;
+
+  return {
+    mode: 'demo',
+    platform: platform.id,
+    platformName: platform.name,
+    url,
+    title: sample.title,
+    author: sample.author,
+    duration: sample.duration,
+    views: sample.views,
+    thumbnail: sample.thumbnail,
+    formats: {
+      video: [
+        { id: 'demo-1080', label: '1080p Full HD', ext: 'MP4', size: '42.8 MB', badge: 'Recomendado' },
+        { id: 'demo-720', label: '720p HD', ext: 'MP4', size: '21.4 MB', badge: 'Rápido' },
+        { id: 'demo-480', label: '480p SD', ext: 'MP4', size: '11.2 MB', badge: 'Econômico' }
+      ],
+      audio: [
+        { id: 'demo-320', label: '320 kbps Estúdio', ext: 'MP3', size: '9.6 MB', badge: 'Alta fidelidade' },
+        { id: 'demo-192', label: '192 kbps Padrão', ext: 'MP3', size: '5.8 MB', badge: 'Equilibrado' },
+        { id: 'demo-128', label: '128 kbps Leve', ext: 'MP3', size: '3.9 MB', badge: 'Compacto' }
+      ]
+    }
+  };
+}
+
+function formatDuration(seconds) {
+  if (!seconds || Number.isNaN(Number(seconds))) return '--:--';
+  const total = Math.floor(Number(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatBytes(bytes) {
+  if (!bytes || Number.isNaN(Number(bytes))) return 'Tamanho variável';
+  const mb = Number(bytes) / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(Number(bytes) / 1024))} KB`;
+}
+
+// Health & engine status
+app.get('/api/status', async (_req, res) => {
+  await checkYtDlp();
+  res.json({
+    ok: true,
+    engine: ytDlpAvailable ? 'yt-dlp' : 'demo',
+    platforms: PLATFORMS.map((p) => ({ id: p.id, name: p.name }))
+  });
+});
+
+// Analyze media URL
+app.post('/api/analyze', async (req, res) => {
+  const { url } = req.body || {};
+  if (!url || typeof url !== 'string' || !url.trim()) {
+    return res.status(400).json({ error: 'Cole um link válido do YouTube, X, TikTok ou Instagram.' });
+  }
+
+  const cleanUrl = url.trim();
+  const platform = detectPlatform(cleanUrl);
+  if (!platform) {
+    return res.status(400).json({
+      error: 'Plataforma não reconhecida. Use um link direto do YouTube, X (Twitter), TikTok ou Instagram.'
+    });
+  }
+
+  await checkYtDlp();
+
+  if (!ytDlpAvailable) {
+    return res.json(buildDemoResponse(cleanUrl, platform));
+  }
+
+  // Real yt-dlp metadata extraction
+  execFile(
+    'yt-dlp',
+    ['--dump-single-json', '--no-warnings', '--no-playlist', cleanUrl],
+    { timeout: 25000, maxBuffer: 10 * 1024 * 1024 },
+    (err, stdout) => {
+      if (err) {
+        return res.status(422).json({
+          error: 'Não foi possível ler este link. Verifique se o vídeo é público e tente novamente.'
+        });
+      }
+
+      try {
+        const info = JSON.parse(stdout);
+        const rawFormats = Array.isArray(info.formats) ? info.formats : [];
+
+        // Select distinct video heights (preferring mp4)
+        const heights = [1080, 720, 480, 360];
+        const videoFormats = [];
+        for (const h of heights) {
+          const match = rawFormats.find(
+            (f) => f.vcodec && f.vcodec !== 'none' && Number(f.height) === h
+          );
+          if (match) {
+            videoFormats.push({
+              id: `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}]`,
+              label: `${h}p ${h >= 1080 ? 'Full HD' : h >= 720 ? 'HD' : 'SD'}`,
+              ext: 'MP4',
+              size: formatBytes(match.filesize || match.filesize_approx),
+              badge: h === 1080 ? 'Recomendado' : h === 720 ? 'Rápido' : 'Econômico'
+            });
+          }
+        }
+
+        if (videoFormats.length === 0) {
+          videoFormats.push({
+            id: 'best',
+            label: 'Melhor qualidade disponível',
+            ext: 'MP4',
+            size: 'Automático',
+            badge: 'Recomendado'
+          });
+        }
+
+        const audioFormats = [
+          { id: 'audio-320', label: '320 kbps Estúdio', ext: 'MP3', size: 'Alta qualidade', badge: 'Alta fidelidade' },
+          { id: 'audio-192', label: '192 kbps Padrão', ext: 'MP3', size: 'Equilibrado', badge: 'Recomendado' },
+          { id: 'audio-128', label: '128 kbps Leve', ext: 'MP3', size: 'Compacto', badge: 'Rápido' }
+        ];
+
+        return res.json({
+          mode: 'live',
+          platform: platform.id,
+          platformName: platform.name,
+          url: cleanUrl,
+          title: info.title || 'Mídia encontrada',
+          author: info.uploader || info.channel || platform.name,
+          duration: formatDuration(info.duration),
+          views: info.view_count ? `${Number(info.view_count).toLocaleString('pt-BR')} visualizações` : '',
+          thumbnail: info.thumbnail || `/assets/thumb-${platform.id}.svg`,
+          formats: {
+            video: videoFormats,
+            audio: audioFormats
+          }
+        });
+      } catch (_parseErr) {
+        return res.status(500).json({ error: 'Erro ao processar os dados do vídeo.' });
+      }
+    }
+  );
+});
+
+// Download media stream
+app.get('/api/download', async (req, res) => {
+  const { url, type = 'video', format = 'best', title = 'klipa-media' } = req.query;
+  const platform = detectPlatform(url);
+  if (!platform) {
+    return res.status(400).send('Link inválido ou plataforma não suportada.');
+  }
+
+  const safeTitle = String(title)
+    .replace(/[^a-zA-Z0-9\u00C0-\u017F _-]+/g, '')
+    .trim()
+    .slice(0, 60) || 'klipa-download';
+
+  await checkYtDlp();
+
+  if (!ytDlpAvailable) {
+    // Demo mode returns a clean informational file so the user can test the full download UX
+    const ext = type === 'audio' ? 'txt' : 'txt';
+    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}-modo-demo.${ext}"`);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.send(
+      [
+        'Klipa — Arquivo de Demonstração',
+        '================================',
+        `Plataforma: ${platform.name}`,
+        `Link original: ${url}`,
+        `Formato escolhido: ${type === 'audio' ? 'Áudio (MP3)' : 'Vídeo (MP4)'} (${format})`,
+        '',
+        'Para ativar downloads reais neste servidor, instale o yt-dlp e o ffmpeg no sistema',
+        'ou faça deploy utilizando o Dockerfile incluído na raiz do projeto.'
+      ].join('\n')
+    );
+  }
+
+  const isAudio = type === 'audio';
+  const ext = isAudio ? 'mp3' : 'mp4';
+  res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.${ext}"`);
+  res.setHeader('Content-Type', isAudio ? 'audio/mpeg' : 'video/mp4');
+
+  const args = isAudio
+    ? ['-x', '--audio-format', 'mp3', '--audio-quality', '0', '-o', '-', url]
+    : ['-f', String(format), '--merge-output-format', 'mp4', '-o', '-', url];
+
+  const proc = spawn('yt-dlp', args);
+  proc.stdout.pipe(res);
+
+  proc.on('error', () => {
+    if (!res.headersSent) res.status(500).send('Falha ao iniciar o download.');
+  });
+
+  req.on('close', () => {
+    if (!proc.killed) proc.kill();
+  });
+});
+
+app.listen(PORT, '0.0.0.0', async () => {
+  const hasEngine = await checkYtDlp();
+  console.log(`Klipa rodando em http://0.0.0.0:${PORT} (modo: ${hasEngine ? 'yt-dlp ativo' : 'demonstração'})`);
+});

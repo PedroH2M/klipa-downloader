@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <rect width="640" height="360" fill="#101828"/>
+  <rect x="44" y="44" width="552" height="272" rx="20" fill="#1D2939"/>
+  <circle cx="320" cy="166" r="44" fill="#254EDB"/>
+  <polygon points="308,146 344,166 308,186" fill="#FFFFFF"/>
+  <text x="320" y="252" text-anchor="middle" fill="#F8F9FB" font-family="system-ui, sans-serif" font-size="22" font-weight="700">YouTube · 1080p / MP3</text>
+</svg>
