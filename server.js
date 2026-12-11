@@ -320,14 +320,15 @@ function ensureCookiesFile() {
 function buildYtDlpBaseArgs(platformId, clientProfile = 'default') {
   const args = ['--no-warnings', '--no-playlist', '--geo-bypass'];
   if (platformId === 'youtube') {
-    if (clientProfile === 'default') {
-      args.push('--extractor-args', 'youtube:player_client=android,ios,tv_embedded,web');
-    } else if (clientProfile === 'fallback') {
-      args.push('--extractor-args', 'youtube:player_client=tv_embedded,mweb');
-    }
+    args.push('--js-runtimes', 'node', '--remote-components', 'ejs:github');
     const cookieFile = ensureCookiesFile();
     if (cookieFile) {
       args.push('--cookies', cookieFile);
+      if (clientProfile === 'fallback') {
+        args.push('--extractor-args', 'youtube:player_client=mweb,web_safari');
+      }
+    } else if (clientProfile === 'fallback') {
+      args.push('--extractor-args', 'youtube:player_client=tv_embedded,mweb');
     }
   }
   return args;
