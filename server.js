@@ -1,5 +1,7 @@
 const express = require('express');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { SITE_URL, I18N, SEO_PAGES, getAlternatesForKey } = require('./seo-config');
@@ -295,6 +297,77 @@ app.get('/api/status', async (_req, res) => {
   });
 });
 
+// Optional YouTube cookies from environment variable (raw text or base64)
+let cookiesFilePath = null;
+function ensureCookiesFile() {
+  if (cookiesFilePath && fs.existsSync(cookiesFilePath)) return cookiesFilePath;
+  const raw = process.env.YOUTUBE_COOKIES;
+  if (!raw || !raw.trim()) return null;
+  try {
+    const content = raw.includes('Netscape HTTP Cookie File') || raw.includes('\t')
+      ? raw
+      : Buffer.from(raw.trim(), 'base64').toString('utf8');
+    const target = path.join(os.tmpdir(), 'klipa-yt-cookies.txt');
+    fs.writeFileSync(target, content, { mode: 0o600 });
+    cookiesFilePath = target;
+    return cookiesFilePath;
+  } catch (err) {
+    console.error('[cookies] Falha ao gravar YOUTUBE_COOKIES:', err.message);
+    return null;
+  }
+}
+
+function buildYtDlpBaseArgs(platformId, clientProfile = 'default') {
+  const args = ['--no-warnings', '--no-playlist', '--geo-bypass'];
+  if (platformId === 'youtube') {
+    if (clientProfile === 'default') {
+      args.push('--extractor-args', 'youtube:player_client=android,ios,tv_embedded,web');
+    } else if (clientProfile === 'fallback') {
+      args.push('--extractor-args', 'youtube:player_client=tv_embedded,mweb');
+    }
+    const cookieFile = ensureCookiesFile();
+    if (cookieFile) {
+      args.push('--cookies', cookieFile);
+    }
+  }
+  return args;
+}
+
+function runYtDlpJson(cleanUrl, platformId, clientProfile = 'default') {
+  return new Promise((resolve, reject) => {
+    const args = ['--dump-single-json', ...buildYtDlpBaseArgs(platformId, clientProfile), cleanUrl];
+    execFile(
+      'yt-dlp',
+      args,
+      { timeout: 25000, maxBuffer: 15 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          return reject({ err, stderr: String(stderr || err.message || '') });
+        }
+        try {
+          resolve(JSON.parse(stdout));
+        } catch (parseErr) {
+          reject({ err: parseErr, stderr: 'JSON parse error' });
+        }
+      }
+    );
+  });
+}
+
+function mapYtDlpError(stderr) {
+  const lower = String(stderr || '').toLowerCase();
+  if (lower.includes('sign in to confirm') || lower.includes('not a bot')) {
+    return 'O YouTube bloqueou temporariamente o IP do servidor para este vídeo. Tente outro link ou tente novamente em instantes.';
+  }
+  if (lower.includes('private video') || lower.includes('members-only')) {
+    return 'Este vídeo é privado ou exclusivo para membros. Use um link público.';
+  }
+  if (lower.includes('video unavailable') || lower.includes('unavailable')) {
+    return 'Este vídeo não está disponível ou foi removido da plataforma.';
+  }
+  return 'Não foi possível ler este link. Verifique se o vídeo é público e tente novamente.';
+}
+
 // Analyze media URL
 app.post('/api/analyze', async (req, res) => {
   const { url } = req.body || {};
@@ -316,79 +389,79 @@ app.post('/api/analyze', async (req, res) => {
     return res.json(buildDemoResponse(cleanUrl, platform));
   }
 
-  // Real yt-dlp metadata extraction
-  execFile(
-    'yt-dlp',
-    ['--dump-single-json', '--no-warnings', '--no-playlist', cleanUrl],
-    { timeout: 25000, maxBuffer: 10 * 1024 * 1024 },
-    (err, stdout) => {
-      if (err) {
-        return res.status(422).json({
-          error: 'Não foi possível ler este link. Verifique se o vídeo é público e tente novamente.'
-        });
-      }
+  // Real yt-dlp metadata extraction (with YouTube client fallback)
+  let info = null;
+  let lastStderr = '';
+  const profiles = platform.id === 'youtube' ? ['default', 'fallback'] : ['default'];
 
-      try {
-        const info = JSON.parse(stdout);
-        const rawFormats = Array.isArray(info.formats) ? info.formats : [];
-
-        // Select distinct video heights (preferring mp4)
-        const heights = [1080, 720, 480, 360];
-        const videoFormats = [];
-        for (const h of heights) {
-          const match = rawFormats.find(
-            (f) => f.vcodec && f.vcodec !== 'none' && Number(f.height) === h
-          );
-          if (match) {
-            videoFormats.push({
-              id: `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}]`,
-              label: `${h}p ${h >= 1080 ? 'Full HD' : h >= 720 ? 'HD' : 'SD'}`,
-              ext: 'MP4',
-              size: formatBytes(match.filesize || match.filesize_approx),
-              badge: h === 1080 ? 'Recomendado' : h === 720 ? 'Rápido' : 'Econômico'
-            });
-          }
-        }
-
-        if (videoFormats.length === 0) {
-          videoFormats.push({
-            id: 'best',
-            label: 'Melhor qualidade disponível',
-            ext: 'MP4',
-            size: 'Automático',
-            badge: 'Recomendado'
-          });
-        }
-
-        const audioFormats = [
-          { id: 'audio-320', label: '320 kbps Estúdio', ext: 'MP3', size: 'Alta qualidade', badge: 'Alta fidelidade' },
-          { id: 'audio-192', label: '192 kbps Padrão', ext: 'MP3', size: 'Equilibrado', badge: 'Recomendado' },
-          { id: 'audio-128', label: '128 kbps Leve', ext: 'MP3', size: 'Compacto', badge: 'Rápido' }
-        ];
-
-        return res.json({
-          mode: 'live',
-          platform: platform.id,
-          platformName: platform.name,
-          url: cleanUrl,
-          title: info.title || 'Mídia encontrada',
-          author: info.uploader || info.channel || platform.name,
-          duration: formatDuration(info.duration),
-          views: info.view_count ? `${Number(info.view_count).toLocaleString('pt-BR')} visualizações` : '',
-          thumbnail: info.thumbnail || `/assets/thumb-${platform.id}.svg`,
-          formats: {
-            video: videoFormats,
-            audio: audioFormats
-          }
-        });
-      } catch (_parseErr) {
-        return res.status(500).json({ error: 'Erro ao processar os dados do vídeo.' });
-      }
+  for (const profile of profiles) {
+    try {
+      info = await runYtDlpJson(cleanUrl, platform.id, profile);
+      break;
+    } catch (failure) {
+      lastStderr = failure.stderr || '';
+      console.error(`[yt-dlp analyze ${platform.id}/${profile}]`, lastStderr.slice(0, 500));
     }
-  );
+  }
+
+  if (!info) {
+    return res.status(422).json({ error: mapYtDlpError(lastStderr) });
+  }
+
+  const rawFormats = Array.isArray(info.formats) ? info.formats : [];
+
+  // Select distinct video heights (preferring mp4)
+  const heights = [1080, 720, 480, 360];
+  const videoFormats = [];
+  for (const h of heights) {
+    const match = rawFormats.find(
+      (f) => f.vcodec && f.vcodec !== 'none' && Number(f.height) === h
+    );
+    if (match) {
+      videoFormats.push({
+        id: `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/best[height<=${h}]`,
+        label: `${h}p ${h >= 1080 ? 'Full HD' : h >= 720 ? 'HD' : 'SD'}`,
+        ext: 'MP4',
+        size: formatBytes(match.filesize || match.filesize_approx),
+        badge: h === 1080 ? 'Recomendado' : h === 720 ? 'Rápido' : 'Econômico'
+      });
+    }
+  }
+
+  if (videoFormats.length === 0) {
+    videoFormats.push({
+      id: 'best[ext=mp4]/best',
+      label: 'Melhor qualidade disponível',
+      ext: 'MP4',
+      size: 'Automático',
+      badge: 'Recomendado'
+    });
+  }
+
+  const audioFormats = [
+    { id: 'audio-320', label: '320 kbps Estúdio', ext: 'MP3', size: 'Alta qualidade', badge: 'Alta fidelidade' },
+    { id: 'audio-192', label: '192 kbps Padrão', ext: 'MP3', size: 'Equilibrado', badge: 'Recomendado' },
+    { id: 'audio-128', label: '128 kbps Leve', ext: 'MP3', size: 'Compacto', badge: 'Rápido' }
+  ];
+
+  return res.json({
+    mode: 'live',
+    platform: platform.id,
+    platformName: platform.name,
+    url: cleanUrl,
+    title: info.title || 'Mídia encontrada',
+    author: info.uploader || info.channel || platform.name,
+    duration: formatDuration(info.duration),
+    views: info.view_count ? `${Number(info.view_count).toLocaleString('pt-BR')} visualizações` : '',
+    thumbnail: info.thumbnail || `/assets/thumb-${platform.id}.svg`,
+    formats: {
+      video: videoFormats,
+      audio: audioFormats
+    }
+  });
 });
 
-// Download media stream
+// Download media via temp file (ensures valid MP4 muxing & MP3 conversion with ffmpeg)
 app.get('/api/download', async (req, res) => {
   const { url, type = 'video', format = 'best', title = 'klipa-media' } = req.query;
   const platform = detectPlatform(url);
@@ -404,9 +477,7 @@ app.get('/api/download', async (req, res) => {
   await checkYtDlp();
 
   if (!ytDlpAvailable) {
-    // Demo mode returns a clean informational file so the user can test the full download UX
-    const ext = type === 'audio' ? 'txt' : 'txt';
-    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}-modo-demo.${ext}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}-modo-demo.txt"`);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     return res.send(
       [
@@ -424,22 +495,71 @@ app.get('/api/download', async (req, res) => {
 
   const isAudio = type === 'audio';
   const ext = isAudio ? 'mp3' : 'mp4';
-  res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.${ext}"`);
-  res.setHeader('Content-Type', isAudio ? 'audio/mpeg' : 'video/mp4');
+  const jobId = crypto.randomBytes(8).toString('hex');
+  const tmpDir = path.join(os.tmpdir(), `klipa-${jobId}`);
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const outputTemplate = path.join(tmpDir, 'media.%(ext)s');
 
+  const cleanup = () => {
+    fs.rm(tmpDir, { recursive: true, force: true }, () => {});
+  };
+
+  const bitrateMap = { 'audio-320': '320K', 'audio-192': '192K', 'audio-128': '128K' };
+  const audioQuality = bitrateMap[String(format)] || '192K';
+
+  const baseArgs = buildYtDlpBaseArgs(platform.id, 'default');
   const args = isAudio
-    ? ['-x', '--audio-format', 'mp3', '--audio-quality', '0', '-o', '-', url]
-    : ['-f', String(format), '--merge-output-format', 'mp4', '-o', '-', url];
+    ? [...baseArgs, '-x', '--audio-format', 'mp3', '--audio-quality', audioQuality, '-o', outputTemplate, url]
+    : [...baseArgs, '-f', String(format), '--merge-output-format', 'mp4', '-o', outputTemplate, url];
 
   const proc = spawn('yt-dlp', args);
-  proc.stdout.pipe(res);
-
-  proc.on('error', () => {
-    if (!res.headersSent) res.status(500).send('Falha ao iniciar o download.');
+  let stderrBuf = '';
+  proc.stderr.on('data', (chunk) => {
+    stderrBuf += chunk.toString();
   });
 
   req.on('close', () => {
     if (!proc.killed) proc.kill();
+  });
+
+  proc.on('error', (err) => {
+    console.error('[yt-dlp download spawn error]', err.message);
+    cleanup();
+    if (!res.headersSent) res.status(500).send('Falha ao iniciar o download.');
+  });
+
+  proc.on('close', (code) => {
+    if (code !== 0) {
+      console.error(`[yt-dlp download exit ${code}]`, stderrBuf.slice(0, 500));
+      cleanup();
+      if (!res.headersSent) {
+        return res.status(422).send(mapYtDlpError(stderrBuf));
+      }
+      return;
+    }
+
+    try {
+      const files = fs.readdirSync(tmpDir);
+      const targetFile = files.find((f) => f.endsWith(`.${ext}`)) || files[0];
+      if (!targetFile) {
+        cleanup();
+        if (!res.headersSent) return res.status(500).send('Arquivo final não encontrado.');
+        return;
+      }
+
+      const fullPath = path.join(tmpDir, targetFile);
+      res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.${ext}"`);
+      res.setHeader('Content-Type', isAudio ? 'audio/mpeg' : 'video/mp4');
+
+      const stream = fs.createReadStream(fullPath);
+      stream.pipe(res);
+      stream.on('close', cleanup);
+      stream.on('error', cleanup);
+    } catch (readErr) {
+      console.error('[download stream error]', readErr.message);
+      cleanup();
+      if (!res.headersSent) res.status(500).send('Erro ao enviar o arquivo.');
+    }
   });
 });
 
