@@ -197,15 +197,110 @@ function detectPlatform(url) {
   return null;
 }
 
-// Check if yt-dlp is installed on the host
+// Check if yt-dlp is installed on the host (cached after first successful check)
 let ytDlpAvailable = false;
-function checkYtDlp() {
+let ytDlpChecked = false;
+function checkYtDlp(force = false) {
+  if (ytDlpChecked && !force) return Promise.resolve(ytDlpAvailable);
   return new Promise((resolve) => {
     execFile('yt-dlp', ['--version'], { timeout: 3000 }, (err, stdout) => {
       ytDlpAvailable = !err && Boolean(stdout && stdout.trim());
+      ytDlpChecked = true;
       resolve(ytDlpAvailable);
     });
   });
+}
+
+// Fast in-memory cache for /api/analyze (15 min TTL, max 200 entries)
+const analyzeCache = new Map();
+const CACHE_TTL_MS = 15 * 60 * 1000;
+
+function getCachedAnalysis(key) {
+  const entry = analyzeCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    analyzeCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedAnalysis(key, data) {
+  if (analyzeCache.size >= 200) {
+    const oldestKey = analyzeCache.keys().next().value;
+    if (oldestKey) analyzeCache.delete(oldestKey);
+  }
+  analyzeCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+function buildStandardFormats() {
+  return {
+    video: [
+      {
+        id: 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]',
+        label: '1080p Full HD',
+        ext: 'MP4',
+        size: 'Alta definição',
+        badge: 'Recomendado'
+      },
+      {
+        id: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]',
+        label: '720p HD',
+        ext: 'MP4',
+        size: 'Equilibrado',
+        badge: 'Rápido'
+      },
+      {
+        id: 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[height<=480]',
+        label: '480p SD',
+        ext: 'MP4',
+        size: 'Mais leve',
+        badge: 'Econômico'
+      }
+    ],
+    audio: [
+      { id: 'audio-320', label: '320 kbps Estúdio', ext: 'MP3', size: 'Alta qualidade', badge: 'Alta fidelidade' },
+      { id: 'audio-192', label: '192 kbps Padrão', ext: 'MP3', size: 'Equilibrado', badge: 'Recomendado' },
+      { id: 'audio-128', label: '128 kbps Leve', ext: 'MP3', size: 'Compacto', badge: 'Rápido' }
+    ]
+  };
+}
+
+// Fast oEmbed metadata lookup (~150-300ms) for YouTube & TikTok
+async function tryFastOEmbed(cleanUrl, platform) {
+  let endpoint = null;
+  if (platform.id === 'youtube') {
+    endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`;
+  } else if (platform.id === 'tiktok') {
+    endpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(cleanUrl)}`;
+  }
+  if (!endpoint) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const resp = await fetch(endpoint, { signal: controller.signal });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (!data || !data.title) return null;
+
+    return {
+      mode: 'live',
+      platform: platform.id,
+      platformName: platform.name,
+      url: cleanUrl,
+      title: data.title,
+      author: data.author_name || platform.name,
+      duration: 'HD',
+      views: '',
+      thumbnail: data.thumbnail_url || `/assets/thumb-${platform.id}.svg`,
+      formats: buildStandardFormats()
+    };
+  } catch (_err) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Build demo metadata when yt-dlp is not installed locally
@@ -390,7 +485,20 @@ app.post('/api/analyze', async (req, res) => {
     return res.json(buildDemoResponse(cleanUrl, platform));
   }
 
-  // Real yt-dlp metadata extraction (with YouTube client fallback)
+  // 1. Check RAM cache (< 5ms)
+  const cached = getCachedAnalysis(cleanUrl);
+  if (cached) {
+    return res.json(cached);
+  }
+
+  // 2. Fast oEmbed path for YouTube & TikTok (~200ms, saves yt-dlp CPU & cookies)
+  const fastResult = await tryFastOEmbed(cleanUrl, platform);
+  if (fastResult) {
+    setCachedAnalysis(cleanUrl, fastResult);
+    return res.json(fastResult);
+  }
+
+  // 3. Fallback: real yt-dlp metadata extraction (for X, Instagram, or when oEmbed fails)
   let info = null;
   let lastStderr = '';
   const profiles = platform.id === 'youtube' ? ['default', 'fallback'] : ['default'];
@@ -445,7 +553,7 @@ app.post('/api/analyze', async (req, res) => {
     { id: 'audio-128', label: '128 kbps Leve', ext: 'MP3', size: 'Compacto', badge: 'Rápido' }
   ];
 
-  return res.json({
+  const payload = {
     mode: 'live',
     platform: platform.id,
     platformName: platform.name,
@@ -459,7 +567,10 @@ app.post('/api/analyze', async (req, res) => {
       video: videoFormats,
       audio: audioFormats
     }
-  });
+  };
+
+  setCachedAnalysis(cleanUrl, payload);
+  return res.json(payload);
 });
 
 // Download media via temp file (ensures valid MP4 muxing & MP3 conversion with ffmpeg)
