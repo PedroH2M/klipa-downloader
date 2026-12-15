@@ -275,36 +275,122 @@ function buildStandardFormats() {
   };
 }
 
-// Fast oEmbed metadata lookup (~150-300ms) for YouTube & TikTok
-async function tryFastOEmbed(cleanUrl, platform) {
-  let endpoint = null;
-  if (platform.id === 'youtube') {
-    endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(cleanUrl)}&format=json`;
-  } else if (platform.id === 'tiktok') {
-    endpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(cleanUrl)}`;
-  }
-  if (!endpoint) return null;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
+// Normalize URL for cache key (strip tracking params like ?si=, ?igsh=, ?utm_*)
+function normalizeCacheKey(rawUrl) {
   try {
-    const resp = await fetch(endpoint, { signal: controller.signal });
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    if (!data || !data.title) return null;
+    const u = new URL(rawUrl);
+    const drop = ['si', 'igsh', 's', 't', 'feature', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+    for (const k of drop) u.searchParams.delete(k);
+    return u.toString();
+  } catch (_e) {
+    return rawUrl;
+  }
+}
 
-    return {
-      mode: 'live',
-      platform: platform.id,
-      platformName: platform.name,
-      url: cleanUrl,
-      title: data.title,
-      author: data.author_name || platform.name,
-      duration: 'HD',
-      views: '',
-      thumbnail: data.thumbnail_url || `/assets/thumb-${platform.id}.svg`,
-      formats: buildStandardFormats()
-    };
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+}
+
+function extractMetaTag(html, property) {
+  const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${property}["'][^>]+content=["']([^"']+)["']`, 'i');
+  const re2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${property}["']`, 'i');
+  const m = html.match(re1) || html.match(re2);
+  return m ? decodeHtmlEntities(m[1]) : '';
+}
+
+// Fast oEmbed / Open Graph metadata lookup (~150-400ms) for all 5 platforms
+async function tryFastMetadata(cleanUrl, platform) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    let targetUrl = cleanUrl;
+
+    // Resolve pin.it short links first so Pinterest oEmbed works directly
+    if (platform.id === 'pinterest' && /pin\.it\//i.test(cleanUrl)) {
+      const headRes = await fetch(cleanUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KlipaBot/1.0)' }
+      });
+      if (headRes.url) targetUrl = headRes.url;
+    }
+
+    let endpoint = null;
+    if (platform.id === 'youtube') {
+      endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(targetUrl)}&format=json`;
+    } else if (platform.id === 'tiktok') {
+      endpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(targetUrl)}`;
+    } else if (platform.id === 'pinterest') {
+      endpoint = `https://www.pinterest.com/oembed.json?url=${encodeURIComponent(targetUrl)}`;
+    } else if (platform.id === 'x') {
+      endpoint = `https://publish.twitter.com/oembed?url=${encodeURIComponent(targetUrl)}`;
+    }
+
+    if (endpoint) {
+      const resp = await fetch(endpoint, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KlipaBot/1.0)' }
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const rawTitle =
+          data.title ||
+          (data.html ? decodeHtmlEntities(String(data.html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).slice(0, 110) : '');
+        if (rawTitle || data.author_name) {
+          return {
+            mode: 'live',
+            platform: platform.id,
+            platformName: platform.name,
+            url: cleanUrl,
+            title: rawTitle || `Mídia de ${data.author_name || platform.name}`,
+            author: data.author_name || platform.name,
+            duration: 'HD',
+            views: '',
+            thumbnail: data.thumbnail_url || `/assets/thumb-${platform.id}.svg`,
+            formats: buildStandardFormats()
+          };
+        }
+      }
+    }
+
+    // Lightweight Open Graph fallback for Instagram / Pinterest (~250ms)
+    if (platform.id === 'instagram' || platform.id === 'pinterest') {
+      const pageResp = await fetch(targetUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+        }
+      });
+      if (pageResp.ok) {
+        const html = (await pageResp.text()).slice(0, 60000);
+        const ogTitle = extractMetaTag(html, 'og:title');
+        const ogImage = extractMetaTag(html, 'og:image');
+        if (ogTitle && !/login|entrar|sign in/i.test(ogTitle)) {
+          return {
+            mode: 'live',
+            platform: platform.id,
+            platformName: platform.name,
+            url: cleanUrl,
+            title: ogTitle.slice(0, 120),
+            author: platform.name,
+            duration: 'HD',
+            views: '',
+            thumbnail: ogImage || `/assets/thumb-${platform.id}.svg`,
+            formats: buildStandardFormats()
+          };
+        }
+      }
+    }
+
+    return null;
   } catch (_err) {
     return null;
   } finally {
@@ -447,11 +533,20 @@ function buildYtDlpBaseArgs(platformId, clientProfile = 'default') {
 
 function runYtDlpJson(cleanUrl, platformId, clientProfile = 'default') {
   return new Promise((resolve, reject) => {
-    const args = ['--dump-single-json', ...buildYtDlpBaseArgs(platformId, clientProfile), cleanUrl];
+    const args = [
+      '--dump-single-json',
+      '--skip-download',
+      '--socket-timeout',
+      '8',
+      '--retries',
+      '1',
+      ...buildYtDlpBaseArgs(platformId, clientProfile),
+      cleanUrl
+    ];
     execFile(
       'yt-dlp',
       args,
-      { timeout: 25000, maxBuffer: 15 * 1024 * 1024 },
+      { timeout: 22000, maxBuffer: 15 * 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err) {
           return reject({ err, stderr: String(stderr || err.message || '') });
@@ -501,16 +596,17 @@ app.post('/api/analyze', async (req, res) => {
     return res.json(buildDemoResponse(cleanUrl, platform));
   }
 
-  // 1. Check RAM cache (< 5ms)
-  const cached = getCachedAnalysis(cleanUrl);
+  // 1. Check RAM cache (< 5ms, normalized URL ignores ?si= / ?igsh= tracking params)
+  const cacheKey = normalizeCacheKey(cleanUrl);
+  const cached = getCachedAnalysis(cacheKey);
   if (cached) {
-    return res.json(cached);
+    return res.json({ ...cached, url: cleanUrl });
   }
 
-  // 2. Fast oEmbed path for YouTube & TikTok (~200ms, saves yt-dlp CPU & cookies)
-  const fastResult = await tryFastOEmbed(cleanUrl, platform);
+  // 2. Fast oEmbed / Open Graph path for all 5 platforms (~150-400ms)
+  const fastResult = await tryFastMetadata(cleanUrl, platform);
   if (fastResult) {
-    setCachedAnalysis(cleanUrl, fastResult);
+    setCachedAnalysis(cacheKey, fastResult);
     return res.json(fastResult);
   }
 
@@ -585,7 +681,7 @@ app.post('/api/analyze', async (req, res) => {
     }
   };
 
-  setCachedAnalysis(cleanUrl, payload);
+  setCachedAnalysis(cacheKey, payload);
   return res.json(payload);
 });
 
