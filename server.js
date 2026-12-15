@@ -246,21 +246,21 @@ function buildStandardFormats() {
   return {
     video: [
       {
-        id: 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]',
+        id: 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/bestvideo+bestaudio/best',
         label: '1080p Full HD',
         ext: 'MP4',
         size: 'Alta definição',
         badge: 'Recomendado'
       },
       {
-        id: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]',
+        id: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/bestvideo[height<=720]+bestaudio/best[height<=720]/bestvideo+bestaudio/best',
         label: '720p HD',
         ext: 'MP4',
         size: 'Equilibrado',
         badge: 'Rápido'
       },
       {
-        id: 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[height<=480]',
+        id: 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/bestvideo[height<=480]+bestaudio/best[height<=480]/bestvideo+bestaudio/best',
         label: '480p SD',
         ext: 'MP4',
         size: 'Mais leve',
@@ -732,9 +732,10 @@ app.get('/api/download', async (req, res) => {
   const audioQuality = bitrateMap[String(format)] || '192K';
 
   const baseArgs = buildYtDlpBaseArgs(platform.id, 'default');
+  const safeVideoFormat = String(format).includes('/best') ? String(format) : `${String(format)}/bestvideo+bestaudio/best`;
   const args = isAudio
-    ? [...baseArgs, '-x', '--audio-format', 'mp3', '--audio-quality', audioQuality, '-o', outputTemplate, url]
-    : [...baseArgs, '-f', String(format), '--merge-output-format', 'mp4', '-o', outputTemplate, url];
+    ? [...baseArgs, '-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', audioQuality, '-o', outputTemplate, url]
+    : [...baseArgs, '-f', safeVideoFormat, '--merge-output-format', 'mp4', '-o', outputTemplate, url];
 
   const proc = spawn('yt-dlp', args);
   let stderrBuf = '';
