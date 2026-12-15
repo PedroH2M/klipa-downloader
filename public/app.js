@@ -107,7 +107,8 @@
     { name: 'YouTube', re: /(youtube\.com|youtu\.be)/i },
     { name: 'X (Twitter)', re: /(twitter\.com|x\.com)/i },
     { name: 'TikTok', re: /tiktok\.com/i },
-    { name: 'Instagram', re: /instagram\.com/i }
+    { name: 'Instagram', re: /instagram\.com/i },
+    { name: 'Pinterest', re: /(pinterest\.|pin\.it)/i }
   ];
 
   function updateDetectedPlatform(value) {

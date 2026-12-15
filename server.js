@@ -153,6 +153,7 @@ app.get('/youtube', (_req, res) => res.redirect(301, '/baixar-video-youtube'));
 app.get('/tiktok', (_req, res) => res.redirect(301, '/baixar-video-tiktok'));
 app.get('/instagram', (_req, res) => res.redirect(301, '/baixar-reels-instagram'));
 app.get('/x', (_req, res) => res.redirect(301, '/baixar-video-x'));
+app.get('/pinterest', (_req, res) => res.redirect(301, '/baixar-video-pinterest'));
 
 // Supported platforms detection
 const PLATFORMS = [
@@ -182,6 +183,14 @@ const PLATFORMS = [
     name: 'Instagram',
     patterns: [
       /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:reel|p|tv|stories)\/[\w-]+/i
+    ]
+  },
+  {
+    id: 'pinterest',
+    name: 'Pinterest',
+    patterns: [
+      /(?:https?:\/\/)?(?:[\w-]+\.)?pinterest\.[a-z.]+\/pin\/.+/i,
+      /(?:https?:\/\/)?pin\.it\/[\w-]+/i
     ]
   }
 ];
@@ -333,6 +342,13 @@ function buildDemoResponse(url, platform) {
       duration: '00:34',
       views: '54 mil reproduções',
       thumbnail: '/assets/thumb-instagram.svg'
+    },
+    pinterest: {
+      title: 'Ideia criativa de design e DIY em vídeo passo a passo',
+      author: '@ideiascriativas',
+      duration: '00:42',
+      views: '18 mil visualizações',
+      thumbnail: '/assets/thumb-pinterest.svg'
     }
   };
 
@@ -468,14 +484,14 @@ function mapYtDlpError(stderr) {
 app.post('/api/analyze', async (req, res) => {
   const { url } = req.body || {};
   if (!url || typeof url !== 'string' || !url.trim()) {
-    return res.status(400).json({ error: 'Cole um link válido do YouTube, X, TikTok ou Instagram.' });
+    return res.status(400).json({ error: 'Cole um link válido do YouTube, X, TikTok, Instagram ou Pinterest.' });
   }
 
   const cleanUrl = url.trim();
   const platform = detectPlatform(cleanUrl);
   if (!platform) {
     return res.status(400).json({
-      error: 'Plataforma não reconhecida. Use um link direto do YouTube, X (Twitter), TikTok ou Instagram.'
+      error: 'Plataforma não reconhecida. Use um link direto do YouTube, X (Twitter), TikTok, Instagram ou Pinterest.'
     });
   }
 

@@ -780,8 +780,8 @@ button, input {
 
 .platforms-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
 }
 
 .platform-tile {

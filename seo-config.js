@@ -13,7 +13,7 @@ const I18N = {
     waitingLink: 'Aguardando link',
     linkNotRecognized: 'Link não reconhecido',
     detectedSuffix: 'detectado',
-    placeholder: 'Cole o link do YouTube, X, TikTok ou Instagram...',
+    placeholder: 'Cole o link do YouTube, X, TikTok, Instagram ou Pinterest...',
     pasteBtn: 'Colar',
     searchBtn: 'Buscar mídia',
     analyzingBtn: 'Analisando...',
@@ -21,25 +21,26 @@ const I18N = {
     shareBtn: 'Compartilhar Klipa',
     shareCopied: 'Link copiado!',
     shareTitle: 'Klipa — Baixe vídeos e áudios em segundos',
-    shareText: 'Baixe vídeos em MP4 e áudios em MP3 do YouTube, X, TikTok e Instagram grátis:',
+    shareText: 'Baixe vídeos em MP4 e áudios em MP3 do YouTube, X, TikTok, Instagram e Pinterest grátis:',
     prepTitle: 'Preparando {ext} ({label})...',
     prepSub: 'Convertendo e verificando o fluxo de mídia.',
     prepDoneTitle: 'Download iniciado!',
     prepDoneSub: 'Seu navegador iniciou o salvamento do arquivo.',
     prepDemoSub: 'Arquivo de demonstração enviado. Instale o yt-dlp no servidor para mídia real.',
     downloadBtn: 'Baixar {ext}',
-    platformsTitle: 'Quatro plataformas, um só fluxo',
+    platformsTitle: 'Cinco plataformas, um só fluxo',
     platformsDesc: 'Detecção automática pelo endereço colado. Acesse também a página dedicada de cada rede:',
     platformCards: [
       { id: 'youtube', name: 'YouTube', desc: 'Vídeos longos, Shorts e extrações de áudio MP3 em até 320 kbps.', href: '/baixar-video-youtube' },
       { id: 'x', name: 'X (Twitter)', desc: 'Vídeos publicados em posts públicos e faixas de áudio convertidas na hora.', href: '/baixar-video-x' },
       { id: 'tiktok', name: 'TikTok', desc: 'Download rápido de vídeos verticais em alta definição e trilha sonora.', href: '/baixar-video-tiktok' },
-      { id: 'instagram', name: 'Instagram', desc: 'Reels, publicações em vídeo e áudio original de conteúdos públicos.', href: '/baixar-reels-instagram' }
+      { id: 'instagram', name: 'Instagram', desc: 'Reels, publicações em vídeo e áudio original de conteúdos públicos.', href: '/baixar-reels-instagram' },
+      { id: 'pinterest', name: 'Pinterest', desc: 'Pins em vídeo, Idea Pins e extração de áudio em MP3 direto do link.', href: '/baixar-video-pinterest' }
     ],
     howTitle: 'Como funciona em 3 passos',
     howDesc: 'Sem cadastro, sem pop-ups enganosos e sem extensões obrigatórias.',
     steps: [
-      { num: '01', title: 'Copie o link público', text: 'Abra o YouTube, X, TikTok ou Instagram, toque em compartilhar e copie o endereço do vídeo.' },
+      { num: '01', title: 'Copie o link público', text: 'Abra o YouTube, X, TikTok, Instagram ou Pinterest, toque em compartilhar e copie o endereço do vídeo.' },
       { num: '02', title: 'Escolha MP4 ou MP3', text: 'Cole o link no campo principal do Klipa e selecione a resolução de vídeo ou taxa de bits de áudio.' },
       { num: '03', title: 'Salve no dispositivo', text: 'Clique em baixar e aguarde a preparação rápida. O arquivo vai direto para a pasta de downloads.' }
     ],
@@ -54,12 +55,12 @@ const I18N = {
     footerPrivacy: 'Política de Privacidade',
     footerTerms: 'Termos de Uso',
     footerDmca: 'Direitos Autorais (DMCA)',
-    footerDisclaimer: 'Aviso legal: O Klipa é uma ferramenta independente e não possui afiliação com YouTube, X Corp., TikTok ou Instagram/Meta. Baixe apenas conteúdos de sua autoria ou com permissão legal de uso.',
+    footerDisclaimer: 'Aviso legal: O Klipa é uma ferramenta independente e não possui afiliação com YouTube, X Corp., TikTok, Instagram/Meta ou Pinterest. Baixe apenas conteúdos de sua autoria ou com permissão legal de uso.',
     cookieText: 'Usamos cookies próprios e do Google AdSense para exibir anúncios relevantes e manter o Klipa gratuito.',
     cookieLearnMore: 'Saiba mais',
     cookieEssential: 'Apenas essenciais',
     cookieAccept: 'Aceitar cookies',
-    emptyUrlErr: 'Cole um link do YouTube, X, TikTok ou Instagram para continuar.',
+    emptyUrlErr: 'Cole um link do YouTube, X, TikTok, Instagram ou Pinterest para continuar.',
     clipboardErr: 'Não foi possível acessar a área de transferência. Use Ctrl+V no campo.',
     networkErr: 'Erro de conexão com o servidor. Tente novamente em instantes.',
     legal: {
@@ -100,7 +101,7 @@ const I18N = {
     waitingLink: 'Waiting for link',
     linkNotRecognized: 'Unrecognized link',
     detectedSuffix: 'detected',
-    placeholder: 'Paste a YouTube, X, TikTok, or Instagram link...',
+    placeholder: 'Paste a YouTube, X, TikTok, Instagram, or Pinterest link...',
     pasteBtn: 'Paste',
     searchBtn: 'Fetch media',
     analyzingBtn: 'Analyzing...',
@@ -108,25 +109,26 @@ const I18N = {
     shareBtn: 'Share Klipa',
     shareCopied: 'Link copied!',
     shareTitle: 'Klipa — Download videos and audio in seconds',
-    shareText: 'Download MP4 videos and MP3 audio from YouTube, X, TikTok, and Instagram for free:',
+    shareText: 'Download MP4 videos and MP3 audio from YouTube, X, TikTok, Instagram, and Pinterest for free:',
     prepTitle: 'Preparing {ext} ({label})...',
     prepSub: 'Converting and verifying the media stream.',
     prepDoneTitle: 'Download started!',
     prepDoneSub: 'Your browser has started saving the file.',
     prepDemoSub: 'Demo file sent. Install yt-dlp on the server for real media downloads.',
     downloadBtn: 'Download {ext}',
-    platformsTitle: 'Four platforms, one clean flow',
+    platformsTitle: 'Five platforms, one clean flow',
     platformsDesc: 'Automatic link detection. Open the dedicated page for each supported platform:',
     platformCards: [
       { id: 'youtube', name: 'YouTube', desc: 'Full videos, Shorts, and crisp MP3 audio extraction up to 320 kbps.', href: '/en/youtube-downloader' },
       { id: 'x', name: 'X (Twitter)', desc: 'Public post videos and instant audio conversion in one click.', href: '/en/x-downloader' },
       { id: 'tiktok', name: 'TikTok', desc: 'Fast HD vertical video downloads and background soundtrack extraction.', href: '/en/tiktok-downloader' },
-      { id: 'instagram', name: 'Instagram', desc: 'Public Reels, video posts, and original audio tracks.', href: '/en/instagram-downloader' }
+      { id: 'instagram', name: 'Instagram', desc: 'Public Reels, video posts, and original audio tracks.', href: '/en/instagram-downloader' },
+      { id: 'pinterest', name: 'Pinterest', desc: 'Video Pins, Idea Pins, and MP3 audio extraction from any public pin.', href: '/en/pinterest-downloader' }
     ],
     howTitle: 'How it works in 3 steps',
     howDesc: 'No sign-up, no misleading pop-ups, and no browser extensions required.',
     steps: [
-      { num: '01', title: 'Copy the public link', text: 'Open YouTube, X, TikTok, or Instagram, tap Share, and copy the video URL.' },
+      { num: '01', title: 'Copy the public link', text: 'Open YouTube, X, TikTok, Instagram, or Pinterest, tap Share, and copy the video URL.' },
       { num: '02', title: 'Pick MP4 or MP3', text: 'Paste the link into Klipa and choose your preferred video resolution or audio bitrate.' },
       { num: '03', title: 'Save to your device', text: 'Click download and wait a few seconds. The file saves straight to your device.' }
     ],
@@ -141,12 +143,12 @@ const I18N = {
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Use',
     footerDmca: 'Copyright (DMCA)',
-    footerDisclaimer: 'Disclaimer: Klipa is an independent tool and is not affiliated with YouTube, X Corp., TikTok, or Instagram/Meta. Only download content you own or have legal permission to use.',
+    footerDisclaimer: 'Disclaimer: Klipa is an independent tool and is not affiliated with YouTube, X Corp., TikTok, Instagram/Meta, or Pinterest. Only download content you own or have legal permission to use.',
     cookieText: 'We use essential cookies and Google AdSense to display relevant ads and keep Klipa free.',
     cookieLearnMore: 'Learn more',
     cookieEssential: 'Essential only',
     cookieAccept: 'Accept cookies',
-    emptyUrlErr: 'Paste a YouTube, X, TikTok, or Instagram link to continue.',
+    emptyUrlErr: 'Paste a YouTube, X, TikTok, Instagram, or Pinterest link to continue.',
     clipboardErr: 'Could not read clipboard. Press Ctrl+V inside the input box.',
     networkErr: 'Connection error. Please try again in a moment.',
     legal: {
@@ -187,7 +189,7 @@ const I18N = {
     waitingLink: 'Esperando enlace',
     linkNotRecognized: 'Enlace no reconocido',
     detectedSuffix: 'detectado',
-    placeholder: 'Pega un enlace de YouTube, X, TikTok o Instagram...',
+    placeholder: 'Pega un enlace de YouTube, X, TikTok, Instagram o Pinterest...',
     pasteBtn: 'Pegar',
     searchBtn: 'Buscar medio',
     analyzingBtn: 'Analizando...',
@@ -195,25 +197,26 @@ const I18N = {
     shareBtn: 'Compartir Klipa',
     shareCopied: '¡Enlace copiado!',
     shareTitle: 'Klipa — Descarga videos y audios en segundos',
-    shareText: 'Descarga videos MP4 y audios MP3 de YouTube, X, TikTok e Instagram gratis:',
+    shareText: 'Descarga videos MP4 y audios MP3 de YouTube, X, TikTok, Instagram y Pinterest gratis:',
     prepTitle: 'Preparando {ext} ({label})...',
     prepSub: 'Convirtiendo y verificando el archivo.',
     prepDoneTitle: '¡Descarga iniciada!',
     prepDoneSub: 'Tu navegador comenzó a guardar el archivo.',
     prepDemoSub: 'Archivo de demostración enviado. Instala yt-dlp en el servidor para descargas reales.',
     downloadBtn: 'Descargar {ext}',
-    platformsTitle: 'Cuatro plataformas, un solo flujo',
+    platformsTitle: 'Cinco plataformas, un solo flujo',
     platformsDesc: 'Detección automática del enlace. Visita también la página dedicada de cada red:',
     platformCards: [
       { id: 'youtube', name: 'YouTube', desc: 'Videos largos, Shorts y extracción de audio MP3 hasta 320 kbps.', href: '/es/descargar-youtube' },
       { id: 'x', name: 'X (Twitter)', desc: 'Videos de publicaciones públicas y conversión de audio al instante.', href: '/es/descargar-x' },
       { id: 'tiktok', name: 'TikTok', desc: 'Descarga rápida de videos verticales en HD y extracción de sonido.', href: '/es/descargar-tiktok' },
-      { id: 'instagram', name: 'Instagram', desc: 'Reels públicos, publicaciones en video y audio original.', href: '/es/descargar-instagram' }
+      { id: 'instagram', name: 'Instagram', desc: 'Reels públicos, publicaciones en video y audio original.', href: '/es/descargar-instagram' },
+      { id: 'pinterest', name: 'Pinterest', desc: 'Video Pins, Idea Pins y extracción de audio MP3 desde el enlace.', href: '/es/descargar-pinterest' }
     ],
     howTitle: 'Cómo funciona en 3 pasos',
     howDesc: 'Sin registro, sin ventanas engañosas y sin extensiones obligatorias.',
     steps: [
-      { num: '01', title: 'Copia el enlace público', text: 'Abre YouTube, X, TikTok o Instagram, toca compartir y copia la dirección del video.' },
+      { num: '01', title: 'Copia el enlace público', text: 'Abre YouTube, X, TikTok, Instagram o Pinterest, toca compartir y copia la dirección del video.' },
       { num: '02', title: 'Elige MP4 o MP3', text: 'Pega el enlace en Klipa y selecciona la resolución de video o calidad de audio.' },
       { num: '03', title: 'Guarda en tu dispositivo', text: 'Haz clic en descargar y espera unos segundos. El archivo se guarda directamente.' }
     ],
@@ -228,12 +231,12 @@ const I18N = {
     footerPrivacy: 'Política de Privacidad',
     footerTerms: 'Términos de Uso',
     footerDmca: 'Derechos de Autor (DMCA)',
-    footerDisclaimer: 'Aviso legal: Klipa es una herramienta independiente y no tiene afiliación con YouTube, X Corp., TikTok ni Instagram/Meta. Descarga solo contenido propio o con permiso legal.',
+    footerDisclaimer: 'Aviso legal: Klipa es una herramienta independiente y no tiene afiliación con YouTube, X Corp., TikTok, Instagram/Meta ni Pinterest. Descarga solo contenido propio o con permiso legal.',
     cookieText: 'Usamos cookies esenciales y Google AdSense para mostrar anuncios relevantes y mantener Klipa gratuito.',
     cookieLearnMore: 'Saber más',
     cookieEssential: 'Solo esenciales',
     cookieAccept: 'Aceptar cookies',
-    emptyUrlErr: 'Pega un enlace de YouTube, X, TikTok o Instagram para continuar.',
+    emptyUrlErr: 'Pega un enlace de YouTube, X, TikTok, Instagram o Pinterest para continuar.',
     clipboardErr: 'No se pudo leer el portapapeles. Usa Ctrl+V en el campo.',
     networkErr: 'Error de conexión con el servidor. Inténtalo nuevamente.',
     legal: {
@@ -264,17 +267,17 @@ const I18N = {
   }
 };
 
-// 15 SEO Landing Pages (Home + 4 Platforms × 3 Languages)
+// 18 SEO Landing Pages (Home + 5 Platforms × 3 Languages)
 const SEO_PAGES = [
   // --- Português (padrão) ---
   {
     path: '/',
     lang: 'pt',
     key: 'home',
-    title: 'Klipa — Baixe vídeos e áudios do YouTube, X, TikTok e Instagram',
-    description: 'Baixe vídeos em MP4 e áudios em MP3 do YouTube, X (Twitter), TikTok e Instagram de forma rápida, gratuita e direta no navegador.',
+    title: 'Klipa — Baixe vídeos e áudios do YouTube, X, TikTok, Instagram e Pinterest',
+    description: 'Baixe vídeos em MP4 e áudios em MP3 do YouTube, X (Twitter), TikTok, Instagram e Pinterest de forma rápida, gratuita e direta no navegador.',
     h1: 'Baixe vídeos e áudios em segundos.',
-    subtitle: 'Cole um link público do YouTube, X, TikTok ou Instagram para extrair vídeo em MP4 ou áudio em MP3 direto no navegador, sem instalar nada.'
+    subtitle: 'Cole um link público do YouTube, X, TikTok, Instagram ou Pinterest para extrair vídeo em MP4 ou áudio em MP3 direto no navegador, sem instalar nada.'
   },
   {
     path: '/baixar-video-youtube',
@@ -312,16 +315,25 @@ const SEO_PAGES = [
     h1: 'Baixe vídeos do X (Twitter).',
     subtitle: 'Cole o endereço do post público no X para salvar o vídeo em MP4 ou extrair o áudio em MP3 sem cadastro.'
   },
+  {
+    path: '/baixar-video-pinterest',
+    lang: 'pt',
+    key: 'pinterest',
+    title: 'Baixar Vídeo e Áudio do Pinterest em MP4 e MP3 Grátis — Klipa',
+    description: 'Baixe vídeos do Pinterest, Idea Pins e extraia áudio em MP3 grátis em alta definição direto no navegador com o Klipa.',
+    h1: 'Baixe vídeos e áudios do Pinterest.',
+    subtitle: 'Cole o link de um Pin público (pinterest.com ou pin.it) para salvar o vídeo em MP4 ou extrair o áudio em MP3.'
+  },
 
   // --- English ---
   {
     path: '/en',
     lang: 'en',
     key: 'home',
-    title: 'Klipa — Free Video & Audio Downloader for YouTube, X, TikTok & Instagram',
-    description: 'Download MP4 videos and MP3 audio from YouTube, X (Twitter), TikTok, and Instagram fast and free right in your browser.',
+    title: 'Klipa — Free Video & Audio Downloader for YouTube, X, TikTok, Instagram & Pinterest',
+    description: 'Download MP4 videos and MP3 audio from YouTube, X (Twitter), TikTok, Instagram, and Pinterest fast and free right in your browser.',
     h1: 'Download videos and audio in seconds.',
-    subtitle: 'Paste a public link from YouTube, X, TikTok, or Instagram to save HD MP4 video or crisp MP3 audio directly in your browser.'
+    subtitle: 'Paste a public link from YouTube, X, TikTok, Instagram, or Pinterest to save HD MP4 video or crisp MP3 audio directly in your browser.'
   },
   {
     path: '/en/youtube-downloader',
@@ -359,16 +371,25 @@ const SEO_PAGES = [
     h1: 'Download X (Twitter) videos.',
     subtitle: 'Paste any public X post URL to save the video in MP4 or extract clean MP3 audio with no sign-up.'
   },
+  {
+    path: '/en/pinterest-downloader',
+    lang: 'en',
+    key: 'pinterest',
+    title: 'Pinterest Video & MP3 Audio Downloader Online Free — Klipa',
+    description: 'Download Pinterest Video Pins, Idea Pins, and MP3 audio in HD online for free on mobile or desktop with Klipa.',
+    h1: 'Download Pinterest videos and audio.',
+    subtitle: 'Paste any public Pinterest Pin URL (pinterest.com or pin.it) to save HD MP4 video or extract MP3 audio.'
+  },
 
   // --- Español ---
   {
     path: '/es',
     lang: 'es',
     key: 'home',
-    title: 'Klipa — Descargar Videos y Audios de YouTube, X, TikTok e Instagram Gratis',
-    description: 'Descarga videos en MP4 y audios en MP3 de YouTube, X (Twitter), TikTok e Instagram gratis y rápido desde tu navegador.',
+    title: 'Klipa — Descargar Videos y Audios de YouTube, X, TikTok, Instagram y Pinterest Gratis',
+    description: 'Descarga videos en MP4 y audios en MP3 de YouTube, X (Twitter), TikTok, Instagram y Pinterest gratis y rápido desde tu navegador.',
     h1: 'Descarga videos y audios en segundos.',
-    subtitle: 'Pega un enlace público de YouTube, X, TikTok o Instagram para guardar video en MP4 o audio en MP3 sin instalar nada.'
+    subtitle: 'Pega un enlace público de YouTube, X, TikTok, Instagram o Pinterest para guardar video en MP4 o audio en MP3 sin instalar nada.'
   },
   {
     path: '/es/descargar-youtube',
@@ -405,6 +426,15 @@ const SEO_PAGES = [
     description: 'Descarga videos de publicaciones públicas de X (Twitter) en MP4 o convierte a audio MP3 online gratis con Klipa.',
     h1: 'Descarga videos de X (Twitter).',
     subtitle: 'Pega el enlace de una publicación pública en X para descargar el video en MP4 o extraer el audio MP3.'
+  },
+  {
+    path: '/es/descargar-pinterest',
+    lang: 'es',
+    key: 'pinterest',
+    title: 'Descargar Videos y MP3 de Pinterest Online Gratis — Klipa',
+    description: 'Descarga Video Pins, Idea Pins y audio MP3 de Pinterest en HD gratis desde tu móvil o PC con Klipa.',
+    h1: 'Descarga videos y audios de Pinterest.',
+    subtitle: 'Pega el enlace de un Pin público (pinterest.com o pin.it) para guardarlo en MP4 o extraer el audio en MP3.'
   }
 ];
 
