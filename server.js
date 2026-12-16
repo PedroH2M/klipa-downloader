@@ -336,6 +336,56 @@ async function resolvePinterestUrl(rawUrl) {
   }
 }
 
+// Extract direct pinimg.com MP4/M3U8, title & thumbnail from public Pinterest HTML (immune to yt-dlp 403)
+async function extractPinterestFromHtml(canonicalPinUrl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch(canonicalPinUrl, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+      }
+    });
+    if (!resp.ok) return null;
+    const html = await resp.text();
+
+    const mp4Matches = [...new Set((html.match(/https:\/\/[^"'\\\s]+\.mp4/g) || []))];
+    const m3u8Matches = [...new Set((html.match(/https:\/\/[^"'\\\s]+\.m3u8/g) || []))];
+
+    // Prefer 1080p / 720p / _t4 highest quality MP4 on pinimg.com
+    const bestMp4 =
+      mp4Matches.find((u) => /1080p/i.test(u)) ||
+      mp4Matches.find((u) => /720p/i.test(u)) ||
+      mp4Matches.find((u) => /_t4\.mp4/i.test(u)) ||
+      mp4Matches.find((u) => /pinimg\.com/i.test(u)) ||
+      mp4Matches[0] ||
+      null;
+
+    const bestM3u8 = m3u8Matches.find((u) => /pinimg\.com/i.test(u)) || m3u8Matches[0] || null;
+    if (!bestMp4 && !bestM3u8) return null;
+
+    const ogTitle = extractMetaTag(html, 'og:title');
+    const titleTagMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const rawTitle = ogTitle || (titleTagMatch ? decodeHtmlEntities(titleTagMatch[1]) : '');
+    const title = rawTitle.replace(/\s*\|\s*Pinterest.*$/i, '').trim() || 'Vídeo do Pinterest';
+    const thumbnail = extractMetaTag(html, 'og:image') || '/assets/thumb-pinterest.svg';
+
+    return {
+      title: title.slice(0, 140),
+      thumbnail,
+      mp4Url: bestMp4,
+      m3u8Url: bestM3u8
+    };
+  } catch (_err) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Fast oEmbed / Open Graph metadata lookup (~150-400ms) for all 5 platforms
 async function tryFastMetadata(cleanUrl, platform) {
   const controller = new AbortController();
@@ -345,6 +395,21 @@ async function tryFastMetadata(cleanUrl, platform) {
 
     if (platform.id === 'pinterest') {
       targetUrl = await resolvePinterestUrl(cleanUrl);
+      const pinData = await extractPinterestFromHtml(targetUrl);
+      if (pinData) {
+        return {
+          mode: 'live',
+          platform: 'pinterest',
+          platformName: 'Pinterest',
+          url: targetUrl,
+          title: pinData.title,
+          author: 'Pinterest',
+          duration: 'HD',
+          views: '',
+          thumbnail: pinData.thumbnail,
+          formats: buildStandardFormats()
+        };
+      }
     }
 
     let endpoint = null;
@@ -763,6 +828,59 @@ app.get('/api/download', async (req, res) => {
   let targetUrl = String(url).trim();
   if (platform.id === 'pinterest') {
     targetUrl = await resolvePinterestUrl(targetUrl);
+    const pinData = await extractPinterestFromHtml(targetUrl);
+    if (pinData && (pinData.mp4Url || pinData.m3u8Url)) {
+      const mediaUrl = pinData.mp4Url || pinData.m3u8Url;
+      if (!isAudio && pinData.mp4Url) {
+        // Direct high-speed MP4 stream from pinimg.com (no yt-dlp 403!)
+        try {
+          const mediaResp = await fetch(pinData.mp4Url, {
+            headers: { 'User-Agent': 'Mozilla/5.0' }
+          });
+          if (mediaResp.ok && mediaResp.body) {
+            cleanup();
+            res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.mp4"`);
+            res.setHeader('Content-Type', 'video/mp4');
+            const contentLength = mediaResp.headers.get('content-length');
+            if (contentLength) res.setHeader('Content-Length', contentLength);
+            const { Readable } = require('stream');
+            return Readable.fromWeb(mediaResp.body).pipe(res);
+          }
+        } catch (streamErr) {
+          console.error('[pinterest direct mp4 error]', streamErr.message);
+        }
+      } else {
+        // Direct ffmpeg conversion (MP3 or HLS-to-MP4) without yt-dlp 403
+        const outPath = path.join(tmpDir, `media.${ext}`);
+        const ffArgs = isAudio
+          ? ['-y', '-i', mediaUrl, '-vn', '-codec:a', 'libmp3lame', '-b:a', audioQuality.toLowerCase(), outPath]
+          : ['-y', '-i', mediaUrl, '-c', 'copy', '-movflags', '+faststart', outPath];
+
+        const ff = spawn('ffmpeg', ffArgs);
+        let ffErr = '';
+        ff.stderr.on('data', (c) => {
+          ffErr += c.toString();
+        });
+        req.on('close', () => {
+          if (!ff.killed) ff.kill();
+        });
+        ff.on('close', (code) => {
+          if (code !== 0 || !fs.existsSync(outPath)) {
+            console.error(`[pinterest ffmpeg exit ${code}]`, ffErr.slice(0, 400));
+            cleanup();
+            if (!res.headersSent) res.status(422).send('Não foi possível converter este vídeo do Pinterest.');
+            return;
+          }
+          res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.${ext}"`);
+          res.setHeader('Content-Type', isAudio ? 'audio/mpeg' : 'video/mp4');
+          const stream = fs.createReadStream(outPath);
+          stream.pipe(res);
+          stream.on('close', cleanup);
+          stream.on('error', cleanup);
+        });
+        return;
+      }
+    }
   }
 
   const baseArgs = buildYtDlpBaseArgs(platform.id, 'default');
