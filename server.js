@@ -304,22 +304,47 @@ function extractMetaTag(html, property) {
   return m ? decodeHtmlEntities(m[1]) : '';
 }
 
+// Resolve Pinterest short links (pin.it) and /login/?next=/pin/ID redirects into clean canonical Pin URLs
+async function resolvePinterestUrl(rawUrl) {
+  const directMatch = String(rawUrl).match(/\/pin\/(\d+)/i);
+  if (directMatch) {
+    return `https://www.pinterest.com/pin/${directMatch[1]}/`;
+  }
+  if (!/pin\.it\//i.test(rawUrl)) return rawUrl;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch(rawUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+      }
+    });
+    const finalUrl = resp.url || rawUrl;
+    const match = finalUrl.match(/(?:\/|%2F)pin(?:\/|%2F)(\d+)/i);
+    if (match) {
+      return `https://www.pinterest.com/pin/${match[1]}/`;
+    }
+    return finalUrl;
+  } catch (_err) {
+    return rawUrl;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Fast oEmbed / Open Graph metadata lookup (~150-400ms) for all 5 platforms
 async function tryFastMetadata(cleanUrl, platform) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
     let targetUrl = cleanUrl;
 
-    // Resolve pin.it short links first so Pinterest oEmbed works directly
-    if (platform.id === 'pinterest' && /pin\.it\//i.test(cleanUrl)) {
-      const headRes = await fetch(cleanUrl, {
-        method: 'GET',
-        redirect: 'follow',
-        signal: controller.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KlipaBot/1.0)' }
-      });
-      if (headRes.url) targetUrl = headRes.url;
+    if (platform.id === 'pinterest') {
+      targetUrl = await resolvePinterestUrl(cleanUrl);
     }
 
     let endpoint = null;
@@ -582,12 +607,16 @@ app.post('/api/analyze', async (req, res) => {
     return res.status(400).json({ error: 'Cole um link válido do YouTube, X, TikTok, Instagram ou Pinterest.' });
   }
 
-  const cleanUrl = url.trim();
+  let cleanUrl = url.trim();
   const platform = detectPlatform(cleanUrl);
   if (!platform) {
     return res.status(400).json({
       error: 'Plataforma não reconhecida. Use um link direto do YouTube, X (Twitter), TikTok, Instagram ou Pinterest.'
     });
+  }
+
+  if (platform.id === 'pinterest') {
+    cleanUrl = await resolvePinterestUrl(cleanUrl);
   }
 
   await checkYtDlp();
@@ -731,11 +760,16 @@ app.get('/api/download', async (req, res) => {
   const bitrateMap = { 'audio-320': '320K', 'audio-192': '192K', 'audio-128': '128K' };
   const audioQuality = bitrateMap[String(format)] || '192K';
 
+  let targetUrl = String(url).trim();
+  if (platform.id === 'pinterest') {
+    targetUrl = await resolvePinterestUrl(targetUrl);
+  }
+
   const baseArgs = buildYtDlpBaseArgs(platform.id, 'default');
   const safeVideoFormat = String(format).includes('/best') ? String(format) : `${String(format)}/bestvideo+bestaudio/best`;
   const args = isAudio
-    ? [...baseArgs, '-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', audioQuality, '-o', outputTemplate, url]
-    : [...baseArgs, '-f', safeVideoFormat, '--merge-output-format', 'mp4', '-o', outputTemplate, url];
+    ? [...baseArgs, '-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', audioQuality, '-o', outputTemplate, targetUrl]
+    : [...baseArgs, '-f', safeVideoFormat, '--merge-output-format', 'mp4', '-o', outputTemplate, targetUrl];
 
   const proc = spawn('yt-dlp', args);
   let stderrBuf = '';
