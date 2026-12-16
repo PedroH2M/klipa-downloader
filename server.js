@@ -346,14 +346,23 @@ async function extractPinterestFromHtml(canonicalPinUrl) {
       signal: controller.signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Upgrade-Insecure-Requests': '1'
       }
     });
-    if (!resp.ok) return null;
-    const html = await resp.text();
+    if (!resp.ok) {
+      console.error(`[pinterest html] HTTP ${resp.status} for ${canonicalPinUrl}`);
+      return null;
+    }
+    const rawHtml = await resp.text();
+    const html = rawHtml.replace(/\\\//g, '/');
 
-    const mp4Matches = [...new Set((html.match(/https:\/\/[^"'\\\s]+\.mp4/g) || []))];
-    const m3u8Matches = [...new Set((html.match(/https:\/\/[^"'\\\s]+\.m3u8/g) || []))];
+    const mp4Matches = [...new Set((html.match(/https:\/\/[^"'\\\s<>]+\.mp4/g) || []))];
+    const m3u8Matches = [...new Set((html.match(/https:\/\/[^"'\\\s<>]+\.m3u8/g) || []))];
 
     // Prefer 1080p / 720p / _t4 highest quality MP4 on pinimg.com
     const bestMp4 =
@@ -365,7 +374,10 @@ async function extractPinterestFromHtml(canonicalPinUrl) {
       null;
 
     const bestM3u8 = m3u8Matches.find((u) => /pinimg\.com/i.test(u)) || m3u8Matches[0] || null;
-    if (!bestMp4 && !bestM3u8) return null;
+    if (!bestMp4 && !bestM3u8) {
+      console.error(`[pinterest html] No video URL found (len=${html.length}) for ${canonicalPinUrl}`);
+      return null;
+    }
 
     const ogTitle = extractMetaTag(html, 'og:title');
     const titleTagMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
